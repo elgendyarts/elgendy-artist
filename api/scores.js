@@ -2,8 +2,8 @@
 const crypto = require('crypto');
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-// two games, a board each
-const KEYS = { 1: 'elgendy:board', 2: 'elgendy:board2' };
+// three games, a board each
+const KEYS = { 1: 'elgendy:board', 2: 'elgendy:board2', 3: 'elgendy:board3' };
 
 const redis = async (cmds) => {
   const r = await fetch(`${URL_}/pipeline`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
@@ -26,7 +26,7 @@ const clean = (v) => {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!URL_ || !TOKEN) return res.status(503).json({ error: 'no store connected' });
-  const g = /[?&]g=2(&|$)/.test(String(req.url || '')) ? 2 : 1, KEY = KEYS[g];
+  const g = Number((/[?&]g=([123])(&|$)/.exec(String(req.url || '')) || [])[1] || 1), KEY = KEYS[g];
   try {
     if (req.method === 'GET') {
       const [list] = await redis([['ZRANGE', KEY, 0, 9, 'REV', 'WITHSCORES']]);
@@ -36,7 +36,7 @@ module.exports = async (req, res) => {
     let b; try { b = req.body; if (typeof b === 'string') b = JSON.parse(b); } catch (e) { return res.status(400).json({ error: 'body' }); }
     const s = Number(b && b.s), t = Number(b && b.t);
     // a game gives a handful of points a second at most, so a score that is out of reach is not stored
-    if (!Number.isInteger(s) || s < 1 || !Number.isFinite(t) || t < 1 || t > 3600 || s > (g === 2 ? 150 + t * 45 : 20 + t * 8)) return res.status(400).json({ error: 'score' });
+    if (!Number.isInteger(s) || s < 1 || !Number.isFinite(t) || t < 1 || t > 3600 || s > (g === 3 ? 400 + t * 110 : g === 2 ? 150 + t * 45 : 20 + t * 8)) return res.status(400).json({ error: 'score' });
     const name = clean(b.n);
     if (!name) return res.status(422).json({ error: 'name' });
     const who = crypto.createHash('sha256').update(String(req.headers['x-forwarded-for'] || '').split(',')[0]).digest('hex').slice(0, 16);
